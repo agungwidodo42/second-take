@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%23ffb454'/%3E%3C/svg%3E">
+<title>Second Take — a teleprompter that listens to your breathing</title>
+<style>
+  :root{--bg:#0d1220;--card:#161e33;--card2:#1c2745;--ink:#eef2ff;--muted:#9fb0d8;--accent:#ffb454;--good:#4ade80;--warn:#fbbf24;--bad:#f87171;--line:#2a3757}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(1100px 600px at 80% -10%,#22335f,var(--bg));color:var(--ink)}
+  header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:18px 26px 6px}
+  h1{margin:0;font-size:30px;letter-spacing:.3px} h1 .take{color:var(--accent)}
+  .tagline{color:var(--muted);margin:4px 0 0;font-size:15px}
+  .badge{padding:7px 14px;border-radius:999px;font-weight:700;font-size:13px;letter-spacing:.6px}
+  .badge.sim{background:#57400f;color:#ffd88a;border:1px solid var(--warn)}
+  .badge.live{background:#0f3d24;color:#8ff5b4;border:1px solid var(--good)}
+  main{display:grid;grid-template-columns:340px 1fr;gap:18px;padding:16px 26px 30px;max-width:1400px;margin:auto}
+  @media(max-width:900px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+  .card h2{margin:0 0 12px;font-size:17px}
+  textarea{width:100%;min-height:150px;background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;font-size:14px;line-height:1.5}
+  label{font-size:13px;color:var(--muted);display:block;margin:12px 0 5px}
+  input[type=range]{width:100%}
+  button{background:var(--accent);color:#241600;border:0;border-radius:10px;padding:11px 16px;font-weight:700;font-size:15px;cursor:pointer}
+  button.secondary{background:var(--card2);color:var(--ink);border:1px solid var(--line)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .metric{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+  .metric .v{font-size:34px;font-weight:800} .metric .u{color:var(--muted);font-size:12px}
+  .metric .base{color:var(--muted);font-size:12px;margin-top:2px}
+  #hint{color:var(--muted);font-size:13px;min-height:18px;margin-top:10px}
+  #paceBar{height:10px;background:var(--card2);border-radius:99px;overflow:hidden;margin-top:6px}
+  #paceFill{height:100%;width:50%;background:linear-gradient(90deg,var(--good),var(--warn),var(--bad));transition:width .6s}
+  #prompter{font-size:34px;line-height:1.65;font-weight:600;min-height:300px}
+  #prompter .w{opacity:.38;transition:opacity .15s,color .15s;border-radius:6px;padding:0 2px}
+  #prompter .w.done{opacity:.85}
+  #prompter .w.now{opacity:1;color:#14100a;background:var(--accent)}
+  #prompter .w.rushed{box-shadow:inset 0 -4px 0 var(--bad)}
+  .stage{position:relative}
+  #pauseOverlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(10,14,26,.86);border-radius:16px;text-align:center;z-index:3}
+  #pauseOverlay.show{display:flex}
+  #breathCircle{width:110px;height:110px;border-radius:50%;background:radial-gradient(circle,#ffd88a,var(--accent));animation:breathe 4s ease-in-out infinite}
+  @keyframes breathe{0%,100%{transform:scale(.72)}50%{transform:scale(1.08)}}
+  #pauseOverlay p{font-size:22px;margin:0} #pauseOverlay .sub{color:var(--muted);font-size:15px}
+  .seg{border:1px solid var(--line);border-left:6px solid var(--good);border-radius:10px;padding:12px 14px;margin:10px 0;background:var(--card2)}
+  .seg.rushed{border-left-color:var(--bad)} .seg .meta{color:var(--muted);font-size:13px;margin-top:5px}
+  .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700}
+  .pill.ok{background:#0f3d24;color:#8ff5b4}.pill.rush{background:#4a1414;color:#fca5a5}
+  table{width:100%;border-collapse:collapse;font-size:14px} td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left}
+  .privacy{color:var(--muted);font-size:13px;line-height:1.6}
+  #consent{position:fixed;inset:0;background:rgba(6,9,18,.88);display:flex;align-items:center;justify-content:center;z-index:10;padding:18px}
+  #consent .box{background:var(--card);border:1px solid var(--line);border-radius:18px;max-width:640px;padding:26px;max-height:92vh;overflow:auto}
+  #consent h2{margin-top:0} #consent li{margin:7px 0;line-height:1.55;color:#dbe4ff}
+  .check{display:flex;gap:10px;align-items:flex-start;margin:16px 0;color:var(--ink);font-size:15px}
+  .hidden{display:none!important}
+  footer{padding:0 26px 26px;color:var(--muted);font-size:13px;max-width:1400px;margin:auto;line-height:1.6}
+</style>
+</head>
+<body>
+
+<div id="consent" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
+  <div class="box">
+    <h2 id="consentTitle">Before we start: your camera, your call</h2>
+    <p>Second Take uses the <strong>Presage SmartSpectra SDK</strong> to read two signals from your camera while you practise speaking: <strong>breathing rate</strong> and <strong>pulse rate</strong>. The teleprompter compares them with your own calm baseline and slows down when you start rushing.</p>
+    <ul>
+      <li><strong>Consent first.</strong> Nothing starts until you tick the box below and press the button. You can stop any time by closing this page or pressing Ctrl+C in the terminal.</li>
+      <li><strong>No recording is stored.</strong> Second Take never saves video or audio. Only numbers (breathing/pulse samples) reach this page, and your takes are kept in this browser's local storage on your own machine.</li>
+      <li><strong>How processing works.</strong> Camera frames are processed by the SmartSpectra SDK running locally on this computer via the Node server you started. The SDK may send usage telemetry to Presage under their terms; this app adds no analytics of its own and shares nothing with anyone else.</li>
+      <li><strong>Not a medical tool.</strong> Second Take makes no diagnosis or treatment claims. It is a speaking-practice aid that reacts to changes from your personal baseline — nothing more.</li>
+      <li><strong>Simulation is labelled.</strong> If no API key is configured, or you open the page with <code>?sim=1</code>, the signals are simulated for rehearsal and the page says so in big letters. Simulation is never presented as a live measurement.</li>
+    </ul>
+    <label class="check"><input type="checkbox" id="consentCheck"> <span>I understand and I consent to my camera being used to measure breathing and pulse for speaking practice on this device.</span></label>
+    <button id="consentBtn" disabled>Start practising</button>
+  </div>
+</div>
+
+<header>
+  <div>
+    <h1>Second <span class="take">Take</span></h1>
+    <p class="tagline">A teleprompter that listens to your breathing — and slows down before you rush.</p>
+  </div>
+  <div id="modeBadge" class="badge sim">CONNECTING…</div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1 · Your script</h2>
+    <textarea id="script">Welcome everyone, and thank you for joining today. In the next two minutes I will show you the problem we solved, how the product works, and why it matters. First, the problem. Teams lose hours every week to work that should take minutes. Second, our approach. We automate the repetitive parts and keep humans in control of every decision. Finally, the result. Faster delivery, fewer mistakes, and a team that can finally breathe. Thank you.</textarea>
+    <label>Reading speed: <span id="wpmVal">130</span> words per minute</label>
+    <input type="range" id="wpm" min="80" max="190" value="130">
+    <div class="row">
+      <button id="calibrateBtn" class="secondary">2 · Calibrate my baseline (12s)</button>
+    </div>
+    <p id="baselineInfo" class="privacy">No baseline yet. Sit comfortably, look at the camera, and breathe normally during calibration.</p>
+    <div class="row">
+      <button id="startBtn" disabled>3 · Start take</button>
+      <button id="endBtn" class="secondary hidden">End take</button>
+    </div>
+
+    <h2 style="margin-top:26px">Live signals</h2>
+    <div class="metrics">
+      <div class="metric"><div class="v" id="breathingVal">–</div><div class="u">breaths / min</div><div class="base" id="breathingBase"></div></div>
+      <div class="metric"><div class="v" id="pulseVal">–</div><div class="u">pulse · bpm</div><div class="base" id="pulseBase"></div></div>
+    </div>
+    <label>Pace pressure (vs your baseline)</label>
+    <div id="paceBar"><div id="paceFill"></div></div>
+    <p id="hint">Waiting for signal…</p>
+    <p class="privacy">How it reacts: when breathing and pulse climb well above your baseline, the highlight slows down. If they stay high, Second Take inserts a short breathing pause and marks that segment for a retake.</p>
+  </section>
+
+  <section>
+    <div class="card stage">
+      <h2 id="stageTitle">Teleprompter</h2>
+      <div id="prompter">Your script will appear here, one highlighted word at a time.</div>
+      <div id="pauseOverlay">
+        <div id="breathCircle"></div>
+        <p>Breathe with the circle</p>
+        <p class="sub">You were rushing — this segment is marked for a retake. Resuming in <span id="pauseCount">4</span>…</p>
+      </div>
+    </div>
+
+    <div class="card hidden" id="resultsCard" style="margin-top:18px">
+      <h2>Take map</h2>
+      <p id="takeSummary"></p>
+      <div id="segments"></div>
+      <h2 style="margin-top:22px">First take vs retake</h2>
+      <div id="comparison"></div>
+      <div class="row"><button id="retakeBtn">Record another take</button></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Privacy &amp; data handling: camera frames are processed by the Presage SmartSpectra SDK on this computer; Second Take stores no video or audio, sends no analytics, and keeps take summaries only in this browser's local storage (clear your browser data to delete them). The SDK may send usage telemetry to Presage under their terms. Signals are compared only with your own baseline. This is a speaking-practice tool — not a medical device, and it makes no diagnosis or treatment claims.
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const sim = params.get('sim') === '1';
+const FAST = params.get('fast') === '1'; // shorter timers for automated tests
+const CALIBRATE_MS = FAST ? 3000 : 12000;
+const PAUSE_MS = FAST ? 1500 : 4000;
+
+let mode = 'simulation';
+let latest = { breathing: null, pulse: null };
+let baseline = null;            // {breathing, pulse}
+let calibrating = null;         // samples array while calibrating
+let take = null;                // active take state
+let wordTimer = null;
+let pauseUntil = 0;
+let highSince = null;
+let lastPauseAt = 0;
+
+// ---------- consent ----------
+$('consentCheck').addEventListener('change', e => $('consentBtn').disabled = !e.target.checked);
+$('consentBtn').addEventListener('click', () => { $('consent').classList.add('hidden'); connect(); });
+
+// ---------- signal stream ----------
+function connect() {
+  const es = new EventSource('/events' + (sim ? '?sim=1' : ''));
+  es.addEventListener('status', e => {
+    const d = JSON.parse(e.data);
+    mode = d.mode;
+    const badge = $('modeBadge');
+    if (mode === 'live') { badge.className = 'badge live'; badge.textContent = '● LIVE · SmartSpectra camera signal'; }
+    else { badge.className = 'badge sim'; badge.textContent = '◐ SIMULATION MODE — rehearsal signals, not a live measurement'; }
+    if (d.hint) $('hint').textContent = d.hint;
+    if (d.error) $('hint').textContent = 'Signal error: ' + d.error;
+  });
+  es.addEventListener('metrics', e => {
+    const d = JSON.parse(e.data);
+    if (d.breathing != null) latest.breathing = d.breathing;
+    if (d.pulse != null) latest.pulse = d.pulse;
+    if (d.hint && mode === 'simulation') $('hint').textContent = d.hint;
+    renderMetrics();
+    if (calibrating && latest.breathing != null && latest.pulse != null)
+      calibrating.push({ ...latest });
+    if (take) sampleIntoSegment();
+  });
+  es.onerror = () => { $('hint').textContent = 'Signal stream disconnected — is the local server still running?'; };
+}
+
+// Pace pressure: 1.0 = at baseline. Breathing counts more than pulse,
+// because pulse is a slower, averaged signal.
+function pressure() {
+  if (!baseline || latest.breathing == null) return 1;
+  const b = latest.breathing / baseline.breathing;
+  const p = latest.pulse != null ? latest.pulse / baseline.pulse : 1;
+  return 0.65 * b + 0.35 * p;
+}
+function paceFactor() {
+  const pr = pressure();
+  if (pr <= 1.12) return 1;
+  if (pr <= 1.3) return 0.8;
+  return 0.62;
+}
+function renderMetrics() {
+  $('breathingVal').textContent = latest.breathing != null ? Math.round(latest.breathing) : '–';
+  $('pulseVal').textContent = latest.pulse != null ? Math.round(latest.pulse) : '–';
+  if (baseline) {
+    $('breathingBase').textContent = 'baseline ' + Math.round(baseline.breathing);
+    $('pulseBase').textContent = 'baseline ' + Math.round(baseline.pulse);
+  }
+  $('paceFill').style.width = Math.min(100, Math.max(4, (pressure() - 0.7) / 0.9 * 100)) + '%';
+}
+
+// ---------- calibration ----------
+$('calibrateBtn').addEventListener('click', () => {
+  calibrating = [];
+  $('calibrateBtn').disabled = true;
+  const t0 = Date.now();
+  const tick = setInterval(() => {
+    const left = Math.ceil((CALIBRATE_MS - (Date.now() - t0)) / 1000);
+    $('baselineInfo').textContent = `Calibrating… breathe normally and look at the camera. ${Math.max(left, 0)}s (${calibrating.length} samples)`;
+    if (left <= 0) {
+      clearInterval(tick);
+      const s = calibrating; calibrating = null;
+      $('calibrateBtn').disabled = false;
+      if (s.length >= 3) {
+        const avg = k => s.reduce((a, x) => a + x[k], 0) / s.length;
+        baseline = { breathing: avg('breathing'), pulse: avg('pulse') };
+        $('baselineInfo').textContent = `Baseline set from ${s.length} samples: breathing ${baseline.breathing.toFixed(1)}/min, pulse ${Math.round(baseline.pulse)} bpm. Everything is compared with your own calm, never with a medical threshold.`;
+        $('startBtn').disabled = false;
+        renderMetrics();
+      } else {
+        $('baselineInfo').textContent = 'Not enough signal samples yet. Check the camera and lighting, then calibrate again.';
+      }
+    }
+  }, 250);
+});
+
+// ---------- take ----------
+function splitSegments(text) {
+  return text.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).filter(Boolean);
+}
+$('wpm').addEventListener('input', e => $('wpmVal').textContent = e.target.value);
+
+$('startBtn').addEventListener('click', startTake);
+$('retakeBtn').addEventListener('click', () => { $('resultsCard').classList.add('hidden'); startTake(); });
+$('endBtn').addEventListener('click', () => finishTake(false));
+
+function startTake() {
+  const segments = splitSegments($('script').value);
+  if (!segments.length) return;
+  const words = [];
+  segments.forEach((seg, si) => seg.split(' ').forEach(w => words.push({ text: w, seg: si })));
+  take = {
+    startedAt: Date.now(), words, idx: 0, mode,
+    segments: segments.map(text => ({ text, breathing: [], pulse: [], rushed: false, pauses: 0 })),
+  };
+  highSince = null; lastPauseAt = 0; pauseUntil = 0;
+  $('prompter').innerHTML = words.map((w, i) => `<span class="w" id="w${i}">${w.text}</span>`).join(' ');
+  $('stageTitle').textContent = 'Teleprompter — take in progress';
+  $('startBtn').classList.add('hidden');
+  $('endBtn').classList.remove('hidden');
+  scheduleWord();
+}
+
+function scheduleWord() {
+  clearTimeout(wordTimer);
+  if (!take) return;
+  const now = Date.now();
+  if (now < pauseUntil) { wordTimer = setTimeout(scheduleWord, 200); return; }
+  if (take.idx >= take.words.length) { finishTake(true); return; }
+  document.querySelectorAll('#prompter .w.now').forEach(el => { el.classList.remove('now'); el.classList.add('done'); });
+  const el = $('w' + take.idx);
+  if (el) { el.classList.add('now'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  take.idx++;
+  const wpm = Number($('wpm').value) * paceFactor();
+  wordTimer = setTimeout(scheduleWord, 60000 / wpm);
+}
+
+function sampleIntoSegment() {
+  const word = take.words[Math.min(take.idx, take.words.length - 1)];
+  if (!word) return;
+  const seg = take.segments[word.seg];
+  if (latest.breathing != null) seg.breathing.push(latest.breathing);
+  if (latest.pulse != null) seg.pulse.push(latest.pulse);
+  const pr = pressure();
+  if (pr > 1.3) {
+    seg.rushed = true;
+    document.querySelectorAll('#prompter .w').forEach((el, i) => {
+      if (take.words[i] && take.words[i].seg === word.seg) el.classList.add('rushed');
+    });
+    if (!highSince) highSince = Date.now();
+    // Sustained rushing for ~4s triggers one breathing pause (max 1 per 12s).
+    if (Date.now() - highSince > (FAST ? 1500 : 4000) && Date.now() - lastPauseAt > (FAST ? 4000 : 12000) && Date.now() >= pauseUntil) {
+      lastPauseAt = Date.now(); highSince = null; seg.pauses++;
+      pauseUntil = Date.now() + PAUSE_MS;
+      $('pauseOverlay').classList.add('show');
+      let left = Math.ceil(PAUSE_MS / 1000);
+      $('pauseCount').textContent = left;
+      const cd = setInterval(() => {
+        left--; $('pauseCount').textContent = Math.max(left, 0);
+        if (left <= 0) { clearInterval(cd); $('pauseOverlay').classList.remove('show'); }
+      }, 1000);
+    }
+  } else if (pr < 1.18) highSince = null;
+}
+
+function avgOrNull(a) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; }
+
+function finishTake(completed) {
+  if (!take) return;
+  clearTimeout(wordTimer);
+  $('pauseOverlay').classList.remove('show');
+  const summary = {
+    at: new Date().toISOString(), mode: take.mode, completed,
+    durationSec: Math.round((Date.now() - take.startedAt) / 1000),
+    baseline,
+    segments: take.segments.map(s => ({
+      text: s.text, rushed: s.rushed, pauses: s.pauses,
+      breathing: avgOrNull(s.breathing), pulse: avgOrNull(s.pulse),
+    })),
+  };
+  summary.rushedCount = summary.segments.filter(s => s.rushed).length;
+  summary.avgBreathing = avgOrNull(summary.segments.map(s => s.breathing).filter(v => v != null));
+  summary.avgPulse = avgOrNull(summary.segments.map(s => s.pulse).filter(v => v != null));
+  const takes = JSON.parse(localStorage.getItem('secondTake.takes') || '[]');
+  takes.push(summary);
+  localStorage.setItem('secondTake.takes', JSON.stringify(takes));
+  take = null;
+  $('stageTitle').textContent = 'Teleprompter';
+  $('startBtn').classList.remove('hidden');
+  $('endBtn').classList.add('hidden');
+  renderResults(summary, takes);
+}
+
+function fmt(v, unit) { return v == null ? '–' : v.toFixed(1) + unit; }
+function renderResults(summary, takes) {
+  $('resultsCard').classList.remove('hidden');
+  const rushed = summary.segments.filter(s => s.rushed);
+  $('takeSummary').innerHTML =
+    `Take ${takes.length} · ${summary.mode === 'live' ? 'live SmartSpectra signal' : '<strong>simulation rehearsal</strong>'} · ${summary.durationSec}s · ` +
+    (rushed.length
+      ? `<strong>${rushed.length} segment(s) rushed.</strong> Retake just those lines after a slow breath — that is your second take.`
+      : `<strong>No rushed segments.</strong> Steady pace from start to finish.`);
+  $('segments').innerHTML = summary.segments.map((s, i) => `
+    <div class="seg ${s.rushed ? 'rushed' : ''}">
+      <span class="pill ${s.rushed ? 'rush' : 'ok'}">${s.rushed ? 'RETAKE' : 'STEADY'}</span>
+      <strong> Segment ${i + 1}</strong> — ${s.text}
+      <div class="meta">breathing ${fmt(s.breathing, '/min')} · pulse ${fmt(s.pulse, ' bpm')}${s.pauses ? ` · ${s.pauses} breathing pause(s) inserted` : ''}</div>
+    </div>`).join('');
+  if (takes.length >= 2) {
+    const first = takes[0], last = takes[takes.length - 1];
+    const row = (label, a, b) => `<tr><td>${label}</td><td>${a}</td><td>${b}</td></tr>`;
+    $('comparison').innerHTML = `<table><tr><th></th><th>First take</th><th>Latest take</th></tr>
+      ${row('Rushed segments', first.rushedCount, last.rushedCount)}
+      ${row('Avg breathing', fmt(first.avgBreathing, '/min'), fmt(last.avgBreathing, '/min'))}
+      ${row('Avg pulse', fmt(first.avgPulse, ' bpm'), fmt(last.avgPulse, ' bpm'))}
+      ${row('Duration', first.durationSec + 's', last.durationSec + 's')}
+      ${row('Signal', first.mode, last.mode)}</table>`;
+  } else {
+    $('comparison').innerHTML = '<p class="privacy">Record one more take and your first-vs-retake comparison appears here.</p>';
+  }
+  $('resultsCard').scrollIntoView({ behavior: 'smooth' });
+}
+</script>
+</body>
+</html>
